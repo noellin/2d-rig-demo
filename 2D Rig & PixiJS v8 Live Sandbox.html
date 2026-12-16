@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D Rig & PixiJS v8 Live Sandbox — 2D 角色線上綁定測試工作室</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            studio: {
+              bg: '#0d0f14',
+              panel: '#151922',
+              card: '#1c222e',
+              border: '#2a3242',
+              accent: '#6366f1',
+              accentHover: '#4f46e5',
+              cyan: '#06b6d4',
+              rose: '#f43f5e'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #0d0f14;
+      color: #e2e8f0;
+      overflow-x: hidden;
+      user-select: none;
+    }
+    /* 棋盤格透明背景指示器 */
+    .checkerboard {
+      background-color: #131720;
+      background-image: 
+        linear-gradient(45deg, #1b202c 25%, transparent 25%), 
+        linear-gradient(-45deg, #1b202c 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #1b202c 75%), 
+        linear-gradient(-45deg, transparent 75%, #1b202c 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    }
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #151922; }
+    ::-webkit-scrollbar-thumb { background: #2e3748; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    /* Range input 美化 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      background: #2a3242;
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #6366f1;
+      cursor: pointer;
+      border: 2px solid #e2e8f0;
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- 頂部工具列 -->
+  <header class="h-14 bg-studio-panel border-b border-studio-border px-4 flex items-center justify-between gap-2 shrink-0 z-30">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold text-sm sm:text-base tracking-tight text-white">2D Rig & PixiJS v8 Sandbox</h1>
+          <span class="hidden sm:inline-block text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Client-Side PSD + Rig</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden md:block">支援全畫布透明圖層對齊、瀏覽器端 PSD 解析與視覺化關節軸心微調</p>
+      </div>
+    </div>
+
+    <!-- 中央與右側操作按鈕群 -->
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <button id="btnLoadDemo" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-studio-card hover:bg-slate-700 text-slate-200 border border-studio-border transition flex items-center gap-1.5" title="重新載入內建程式化動漫角色">
+        <span>✨</span>
+        <span class="hidden sm:inline">載入範例角色</span>
+      </button>
+
+      <label for="fileInput" class="cursor-pointer px-2.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition flex items-center gap-1.5" title="匯入 .psd 檔，或同時選取多張 PNG 與 rig_config.json">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        <span>匯入 PSD / PNG</span>
+      </label>
+      <input id="fileInput" type="file" multiple accept=".psd,.png,.json,image/png,application/json" class="hidden" />
+
+      <button id="btnToggleDebug" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 transition flex items-center gap-1.5" title="快捷鍵 D：顯示/隱藏關節軸心紅點">
+        <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+        <span class="hidden md:inline">關節軸心 (D)</span>
+      </button>
+
+      <button id="btnHelp" class="p-1.5 text-xs font-medium rounded-lg bg-studio-card hover:bg-slate-700 text-slate-300 border border-studio-border transition" title="使用說明與 GitHub Pages 部署指南">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主工作區：左欄圖層樹 + 中央 PixiJS 畫布 + 右欄屬性與動畫控制 -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- 左側邊欄：圖層與父子階層樹 (Layer Hierarchy Tree) -->
+    <aside class="w-full lg:w-64 bg-studio-panel border-b lg:border-b-0 lg:border-r border-studio-border flex flex-col shrink-0 max-h-56 lg:max-h-none">
+      <div class="px-3 py-2.5 border-b border-studio-border flex items-center justify-between">
+        <div class="flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">圖層階層樹</span>
+        </div>
+        <span id="partCountBadge" class="text-[11px] font-mono bg-studio-card px-2 py-0.5 rounded text-slate-400 border border-studio-border">0 部件</span>
+      </div>
+      <div id="layerTreeContainer" class="flex-1 overflow-y-auto p-2 space-y-1 text-xs">
+        <!-- 動態生成圖層節點 -->
+      </div>
+      <div class="p-2.5 border-t border-studio-border bg-studio-bg/50 text-[11px] text-slate-400 flex items-center justify-between">
+        <span>畫布解析度</span>
+        <span id="canvasDimBadge" class="font-mono text-slate-300">800 × 900</span>
+      </div>
+    </aside>
+
+    <!-- 中央舞台區：PixiJS v8 畫布 + 拖放區 + 底部浮動控制列 -->
+    <section id="stageDropZone" class="flex-1 relative checkerboard flex flex-col items-center justify-center min-h-[420px] overflow-hidden">
+      <!-- PixiJS 掛載容器 -->
+      <div id="pixiContainer" class="w-full h-full flex items-center justify-center"></div>
+
+      <!-- 拖拉上傳覆蓋提示層 -->
+      <div id="dropOverlay" class="hidden absolute inset-3 rounded-2xl border-2 border-dashed border-indigo-400 bg-slate-900/85 backdrop-blur-sm z-40 flex flex-col items-center justify-center pointer-events-none">
+        <div class="w-14 h-14 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center mb-3">
+          <svg class="w-7 h-7 text-indigo-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+        </div>
+        <p class="text-base font-bold text-white">放開滑鼠以載入角色檔案</p>
+        <p class="text-xs text-slate-300 mt-1">支援單一 <code class="text-cyan-300">.psd</code> 檔，或多張透明 <code class="text-cyan-300">.png</code> + <code class="text-cyan-300">rig_config.json</code></p>
+      </div>
+
+      <!-- 頂部狀態提示條 -->
+      <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="bg-studio-panel/90 backdrop-blur border border-studio-border rounded-lg px-3 py-1.5 text-[11px] text-slate-300 flex items-center gap-2 shadow-lg pointer-events-auto">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="statusText">已載入內建程式化範例角色（支援直接拖拉紅色十字準星調整關節軸心）</span>
+        </div>
+        <div class="bg-studio-panel/90 backdrop-blur border border-studio-border rounded-lg px-2.5 py-1 text-[11px] font-mono text-slate-400 shadow-lg pointer-events-auto hidden sm:block">
+          拖曳紅點：移動軸心 | 移動滑鼠：視線追蹤
+        </div>
+      </div>
+
+      <!-- 底部懸浮動畫播放控制列 -->
+      <div class="absolute bottom-4 left-1/2 -translate-x-1/2 bg-studio-panel/95 backdrop-blur-md border border-studio-border rounded-xl px-3 py-2 flex items-center gap-2 sm:gap-3 shadow-2xl z-20">
+        <button id="btnPlayPause" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium flex items-center gap-1.5 transition">
+          <span id="playPauseIcon">⏸</span>
+          <span id="playPauseLabel">暫停動畫</span>
+        </button>
+        <button id="btnTriggerBlink" class="px-3 py-1.5 rounded-lg bg-studio-card hover:bg-slate-700 text-slate-200 border border-studio-border text-xs font-medium transition">
+          👁️ 眨眼測試
+        </button>
+        <button id="btnResetPose" class="px-3 py-1.5 rounded-lg bg-studio-card hover:bg-slate-700 text-slate-200 border border-studio-border text-xs font-medium transition">
+          ↺ 重置姿勢
+        </button>
+      </div>
+    </section>
+
+    <!-- 右側邊欄：部件關節編輯器 + 全域物理參數 + JSON 匯出 -->
+    <aside class="w-full lg:w-80 bg-studio-panel border-t lg:border-t-0 lg:border-l border-studio-border flex flex-col shrink-0 overflow-y-auto max-h-[520px] lg:max-h-none">
+      
+      <!-- 區塊 1：選中部件的關節軸心微調器 -->
+      <div class="p-3.5 border-b border-studio-border">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+            <span>🎯</span> 選中部件軸心編輯
+          </h2>
+          <span id="selectedPartTag" class="text-[11px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">head_base</span>
+        </div>
+
+        <div class="space-y-2.5 text-xs">
+          <!-- Anchor X & Y -->
+          <div class="grid grid-cols-2 gap-2">
+            <div class="bg-studio-card p-2 rounded-lg border border-studio-border">
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                <span>Anchor X</span>
+                <span id="valAnchorX" class="font-mono text-white">0.500</span>
+              </div>
+              <input id="inputAnchorX" type="range" min="0" max="1" step="0.005" value="0.5" class="w-full" />
+            </div>
+            <div class="bg-studio-card p-2 rounded-lg border border-studio-border">
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                <span>Anchor Y</span>
+                <span id="valAnchorY" class="font-mono text-white">0.500</span>
+              </div>
+              <input id="inputAnchorY" type="range" min="0" max="1" step="0.005" value="0.5" class="w-full" />
+            </div>
+          </div>
+
+          <!-- Parent & Z-Index -->
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">父節點 (Parent)</label>
+              <select id="selectPartParent" class="w-full bg-studio-card border border-studio-border rounded-lg px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                <option value="null">root (根節點)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">圖層順序 (Z-Index)</label>
+              <input id="inputPartZ" type="number" step="1" class="w-full bg-studio-card border border-studio-border rounded-lg px-2 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+
+          <!-- Motion Preset -->
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">動態行為模式 (Motion Type)</label>
+            <select id="selectPartMotion" class="w-full bg-studio-card border border-studio-border rounded-lg px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <option value="none">none — 靜止（僅隨父節點連動）</option>
+              <option value="breathe">breathe — 呼吸起伏與微幅伸展</option>
+              <option value="sway">sway — 頭髮/飾品鐘擺搖曳</option>
+              <option value="head_track">head_track — 滑鼠游標跟隨轉動</option>
+              <option value="eye_parallax">eye_parallax — 瞳孔視線視差位移</option>
+              <option value="blink">blink — 自動眨眼眼皮開合</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 區塊 2：全域物理與微動態參數控制 -->
+      <div class="p-3.5 border-b border-studio-border space-y-3">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+          <span>⚡</span> 即時物理與微動態參數
+        </h2>
+
+        <div class="space-y-2.5 text-xs">
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">呼吸頻率與幅度 (Breathe)</span>
+              <span id="valBreathe" class="font-mono text-cyan-300">1.0x</span>
+            </div>
+            <input id="sliderBreathe" type="range" min="0" max="2.5" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">髮絲與手臂搖曳幅度 (Sway)</span>
+              <span id="valSway" class="font-mono text-cyan-300">1.0x</span>
+            </div>
+            <input id="sliderSway" type="range" min="0" max="2.5" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">滑鼠視線追蹤靈敏度 (Tracking)</span>
+              <span id="valTrack" class="font-mono text-cyan-300">1.0x</span>
+            </div>
+            <input id="sliderTrack" type="range" min="0" max="2.5" step="0.1" value="1.0" class="w-full" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 區塊 3：標準 rig_config.json 匯出 -->
+      <div class="p-3.5 flex-1 flex flex-col justify-between gap-3">
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-1.5 flex items-center gap-1.5">
+            <span>📦</span> 匯出標準交接設定檔
+          </h2>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            將調整好的關節軸心與層級匯出為 <code class="text-slate-200">rig_config.json</code>，即可直接交給 Claude 生成正式 PixiJS 網頁專案。
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnCopyJson" class="py-2 px-3 rounded-lg bg-studio-card hover:bg-slate-700 text-slate-200 border border-studio-border text-xs font-medium transition flex items-center justify-center gap-1.5">
+            <span>📋</span> 複製 JSON
+          </button>
+          <button id="btnExportJson" class="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium shadow-sm transition flex items-center justify-center gap-1.5">
+            <span>⬇️</span> 下載 JSON
+          </button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 彈窗：使用說明與 GitHub Pages 部署指南 -->
+  <div id="helpModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-studio-panel border border-studio-border rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-studio-border flex items-center justify-between">
+        <h3 class="font-bold text-base text-white flex items-center gap-2">
+          <span>🚀</span> 2D 自動拆件與 PixiJS 工作室：使用與部署指南
+        </h3>
+        <button id="btnCloseHelp" class="text-slate-400 hover:text-white p-1 rounded-lg">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <div class="bg-studio-card border border-studio-border rounded-xl p-4 space-y-2">
+          <h4 class="font-bold text-indigo-300">📌 3 步驟自動化工作流</h4>
+          <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
+            <li><strong>拆圖準備：</strong>使用 ComfyUI (<code class="text-cyan-300">See-Through</code>) 或線上拆圖工具，將角色立繪拆成多圖層 <code class="text-cyan-300">.psd</code>（圖層建議命名為 <code class="text-amber-300">hair_back, body_base, head_base, hair_front, arm_l, arm_r</code> 等）。</li>
+            <li><strong>本頁即時測試與調軸心：</strong>直接把 <code class="text-cyan-300">.psd</code> 拖進本網頁畫布！系統會自動在瀏覽器解析圖層並建立預設骨架。開啟「關節軸心 (D)」後，直接在畫面上拖曳紅點修正肩膀、脖子與髮旋位置。</li>
+            <li><strong>匯出交接：</strong>點擊右下角「下載 JSON」取得 <code class="text-cyan-300">rig_config.json</code>，連同透明圖層交給 Claude (<code class="text-cyan-300">pixijs-2d-animator</code> Skill) 即可一鍵生成完整互動網頁。</li>
+          </ol>
+        </div>
+
+        <div class="bg-studio-card border border-studio-border rounded-xl p-4 space-y-2">
+          <h4 class="font-bold text-emerald-300">🌐 如何免費分享給別人（GitHub Pages 部署）</h4>
+          <p class="text-slate-400 text-xs">本網頁為 100% 純前端單一 HTML 檔案，無需任何後端伺服器或資料庫，所有 PSD 解析都在訪客瀏覽器完成：</p>
+          <ol class="list-decimal list-inside space-y-1 text-slate-300 text-xs">
+            <li>在 GitHub 建立一個新的公開儲存庫（Repository），將本檔案命名為 <code class="text-cyan-300">index.html</code> 上傳。</li>
+            <li>進入儲存庫的 <strong>Settings → Pages</strong>，在 Branch 選擇 <code class="text-cyan-300">main</code> 並點擊 Save。</li>
+            <li>等待約 1 分鐘即可獲得公開測試網址，任何人點開都能直接拖拉 PSD 測試！</li>
+          </ol>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-studio-border flex justify-end">
+        <button id="btnCloseHelpBottom" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">我瞭解了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 訊息提示框 (取代 alert) -->
+  <div id="toastContainer" class="fixed bottom-16 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 核心應用程式邏輯：PixiJS v8 + ag-psd + Offscreen Procedural Rig -->
+  <script type="module">
+    import { Application, Assets, Container, Sprite, Graphics, Texture } from 'https://cdn.jsdelivr.net/npm/pixi.js@8/dist/pixi.min.mjs';
+    import { readPsd } from 'https://esm.sh/ag-psd@28.3.1';
+
+    // =========================================================================
+    // 1. 全域狀態管理 (Application State)
+    // =========================================================================
+    const state = {
+      app: null,
+      rootStage: null,
+      rigRoot: null,
+      debugLayer: null,
+      canvasWidth: 800,
+      canvasHeight: 900,
+      rigConfig: null,
+      texturesMap: new Map(), // partId -> PIXI.Texture
+      runtimeNodes: new Map(), // partId -> { part, container, sprite, baseLocalPos, worldPivot }
+      selectedPartId: 'head_base',
+      showDebug: true,
+      isPlaying: true,
+      draggingPivotPartId: null,
+      time: 0,
+      mouseNorm: { x: 0, y: 0 },
+      smoothMouse: { x: 0, y: 0 },
+      blinkState: { timer: 2.5, progress: 0, isBlinking: false },
+      params: {
+        breatheMult: 1.0,
+        swayMult: 1.0,
+        trackMult: 1.0
+      }
+    };
+
+    // =========================================================================
+    // 2. 輔助通知工具 (Toast Message Box)
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-800 border-indigo-500/60 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
+        warn: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
+        error: 'bg-rose-950/95 border-rose-500/60 text-rose-200'
+      };
+      el.className = `px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      requestAnimationFrame(() => {
+        el.classList.remove('translate-y-2', 'opacity-0');
+      });
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // 3. 內建程式化動漫角色生成器 (Offscreen Canvas Full-Canvas Parts)
+    // =========================================================================
+    function generateProceduralDemoCharacter() {
+      const W = 800;
+      const H = 900;
+      const partsCanvas = {};
+
+      function createLayerCanvas(name, drawFn) {
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        drawFn(ctx, W, H);
+        partsCanvas[name] = c;
+      }
+
+      // 1. 後髮 (hair_back)
+      createLayerCanvas('hair_back', (ctx) => {
+        const grad = ctx.createLinearGradient(400, 150, 400, 740);
+        grad.addColorStop(0, '#312e81');
+        grad.addColorStop(0.5, '#4338ca');
+        grad.addColorStop(1, '#6366f1');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#1e1b4b';
+        ctx.lineWidth = 5;
+
+        ctx.beginPath();
+        ctx.moveTo(270, 250);
+        ctx.bezierCurveTo(210, 420, 215, 610, 255, 720);
+        ctx.quadraticCurveTo(310, 680, 330, 630);
+        ctx.quadraticCurveTo(400, 710, 470, 630);
+        ctx.quadraticCurveTo(490, 680, 545, 720);
+        ctx.bezierCurveTo(585, 610, 590, 420, 530, 250);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // 2. 左手臂 (arm_l - 角色左側，畫面右側)
+      createLayerCanvas('arm_l', (ctx) => {
+        ctx.save();
+        // 圓弧肩膀關節在 (475, 495)
+        ctx.fillStyle = '#fde6d8';
+        ctx.strokeStyle = '#4a3531';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(458, 480, 36, 175, 18);
+        ctx.fill();
+        ctx.stroke();
+
+        // 泡泡袖口
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.roundRect(452, 476, 48, 52, 20);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // 3. 右手臂 (arm_r - 角色右側，畫面左側)
+      createLayerCanvas('arm_r', (ctx) => {
+        ctx.save();
+        // 圓弧肩膀關節在 (325, 495)
+        ctx.fillStyle = '#fde6d8';
+        ctx.strokeStyle = '#4a3531';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(306, 480, 36, 175, 18);
+        ctx.fill();
+        ctx.stroke();
+
+        // 泡泡袖口
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.roundRect(300, 476, 48, 52, 20);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // 4. 身體與學院風領結 (body_base)
+      createLayerCanvas('body_base', (ctx) => {
+        // 脖子與鎖骨底圖
+        ctx.fillStyle = '#fbd5c0';
+        ctx.strokeStyle = '#4a3531';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(374, 415, 52, 85, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        // 上衣軀幹
+        const shirtGrad = ctx.createLinearGradient(400, 465, 400, 680);
+        shirtGrad.addColorStop(0, '#ffffff');
+        shirtGrad.addColorStop(1, '#e2e8f0');
+        ctx.fillStyle = shirtGrad;
+        ctx.beginPath();
+        ctx.moveTo(328, 475);
+        ctx.quadraticCurveTo(400, 462, 472, 475);
+        ctx.lineTo(486, 650);
+        ctx.quadraticCurveTo(400, 668, 314, 650);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 百褶裙擺
+        const skirtGrad = ctx.createLinearGradient(400, 635, 400, 770);
+        skirtGrad.addColorStop(0, '#312e81');
+        skirtGrad.addColorStop(1, '#1e1b4b');
+        ctx.fillStyle = skirtGrad;
+        ctx.beginPath();
+        ctx.moveTo(314, 642);
+        ctx.lineTo(486, 642);
+        ctx.lineTo(525, 765);
+        ctx.quadraticCurveTo(400, 785, 275, 765);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 胸前海軍領與蝴蝶結
+        ctx.fillStyle = '#4f46e5';
+        ctx.beginPath();
+        ctx.moveTo(345, 475);
+        ctx.lineTo(400, 540);
+        ctx.lineTo(455, 475);
+        ctx.lineTo(432, 470);
+        ctx.lineTo(400, 512);
+        ctx.lineTo(368, 470);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 蝴蝶結
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.moveTo(400, 522);
+        ctx.lineTo(366, 506);
+        ctx.lineTo(372, 542);
+        ctx.closePath();
+        ctx.moveTo(400, 522);
+        ctx.lineTo(434, 506);
+        ctx.lineTo(428, 542);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(400, 523, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // 5. 臉部底圖與腮紅 (head_base)
+      createLayerCanvas('head_base', (ctx) => {
+        // 雙耳
+        ctx.fillStyle = '#fde6d8';
+        ctx.strokeStyle = '#4a3531';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(278, 345, 16, 26, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(522, 345, 16, 26, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 臉部輪廓
+        const faceGrad = ctx.createLinearGradient(400, 210, 400, 435);
+        faceGrad.addColorStop(0, '#fff1e8');
+        faceGrad.addColorStop(1, '#fbd8c4');
+        ctx.fillStyle = faceGrad;
+        ctx.beginPath();
+        ctx.moveTo(285, 310);
+        ctx.bezierCurveTo(285, 210, 515, 210, 515, 310);
+        ctx.bezierCurveTo(515, 385, 455, 432, 400, 435);
+        ctx.bezierCurveTo(345, 432, 285, 385, 285, 310);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 柔和腮紅
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(325, 368, 22, 11, 0, 0, Math.PI * 2);
+        ctx.ellipse(475, 368, 22, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 小巧鼻子
+        ctx.strokeStyle = '#b47b6c';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(400, 358);
+        ctx.lineTo(397, 367);
+        ctx.stroke();
+      });
+
+      // 6. 眼白 (eye_white_l / eye_white_r)
+      function drawEyeWhite(ctx, cx, cy) {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 27, 23, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      createLayerCanvas('eye_white_r', (ctx) => drawEyeWhite(ctx, 344, 336));
+      createLayerCanvas('eye_white_l', (ctx) => drawEyeWhite(ctx, 456, 336));
+
+      // 7. 漸層星光瞳孔 (iris_l / iris_r)
+      function drawIris(ctx, cx, cy) {
+        const grad = ctx.createLinearGradient(cx, cy - 18, cx, cy + 18);
+        grad.addColorStop(0, '#1e1b4b');
+        grad.addColorStop(0.55, '#4f46e5');
+        grad.addColorStop(1, '#38bdf8');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 1, 16, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 瞳仁深色核心
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 1, 7, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 雙高光星點
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx - 6, cy - 6, 5.5, 0, Math.PI * 2);
+        ctx.arc(cx + 6, cy + 5, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      createLayerCanvas('iris_r', (ctx) => drawIris(ctx, 344, 336));
+      createLayerCanvas('iris_l', (ctx) => drawIris(ctx, 456, 336));
+
+      // 8. 上睫毛與眨眼眼皮 (eyelid_l / eyelid_r)
+      function drawEyelid(ctx, cx, cy, isLeft) {
+        ctx.strokeStyle = '#1e1b4b';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        if (!isLeft) {
+          ctx.moveTo(cx - 30, cy - 6);
+          ctx.quadraticCurveTo(cx, cy - 26, cx + 28, cy - 8);
+        } else {
+          ctx.moveTo(cx - 28, cy - 8);
+          ctx.quadraticCurveTo(cx, cy - 26, cx + 30, cy - 6);
+        }
+        ctx.stroke();
+      }
+      createLayerCanvas('eyelid_r', (ctx) => drawEyelid(ctx, 344, 336, false));
+      createLayerCanvas('eyelid_l', (ctx) => drawEyelid(ctx, 456, 336, true));
+
+      // 9. 眉毛 (brow_l / brow_r)
+      createLayerCanvas('brow_r', (ctx) => {
+        ctx.strokeStyle = '#312e81';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(318, 298);
+        ctx.quadraticCurveTo(344, 290, 368, 299);
+        ctx.stroke();
+      });
+      createLayerCanvas('brow_l', (ctx) => {
+        ctx.strokeStyle = '#312e81';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(432, 299);
+        ctx.quadraticCurveTo(456, 290, 482, 298);
+        ctx.stroke();
+      });
+
+      // 10. 微笑嘴巴 (mouth)
+      createLayerCanvas('mouth', (ctx) => {
+        ctx.fillStyle = '#fb7185';
+        ctx.strokeStyle = '#881337';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(384, 392);
+        ctx.quadraticCurveTo(400, 397, 416, 392);
+        ctx.quadraticCurveTo(400, 414, 384, 392);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // 11. 瀏海與呆毛 (hair_front)
+      createLayerCanvas('hair_front', (ctx) => {
+        const grad = ctx.createLinearGradient(400, 140, 400, 365);
+        grad.addColorStop(0, '#4f46e5');
+        grad.addColorStop(0.6, '#6366f1');
+        grad.addColorStop(1, '#818cf8');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#1e1b4b';
+        ctx.lineWidth = 4.5;
+
+        // 呆毛 (Ahoge)
+        ctx.beginPath();
+        ctx.moveTo(395, 200);
+        ctx.bezierCurveTo(380, 145, 435, 132, 445, 168);
+        ctx.bezierCurveTo(425, 158, 408, 175, 412, 202);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 主瀏海與側髮鬢
+        ctx.beginPath();
+        ctx.moveTo(270, 320);
+        ctx.bezierCurveTo(265, 220, 330, 192, 400, 192);
+        ctx.bezierCurveTo(470, 192, 535, 220, 530, 320);
+        // 右側鬢角
+        ctx.lineTo(516, 415);
+        ctx.lineTo(498, 325);
+        // 中間瀏海鋸齒
+        ctx.lineTo(476, 312);
+        ctx.lineTo(458, 272);
+        ctx.lineTo(436, 318);
+        ctx.lineTo(412, 268);
+        ctx.lineTo(392, 322);
+        ctx.lineTo(366, 272);
+        ctx.lineTo(342, 316);
+        ctx.lineTo(316, 280);
+        ctx.lineTo(302, 325);
+        // 左側鬢角
+        ctx.lineTo(284, 415);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 天使光環高光條
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.beginPath();
+        ctx.ellipse(355, 242, 28, 7, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(445, 242, 28, 7, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 標準 rig_config.json 結構
+      const config = {
+        meta: {
+          character_name: 'Lumina_Demo_Rig',
+          canvas_width: W,
+          canvas_height: H,
+          generator: '2D Rig & PixiJS v8 Live Sandbox'
+        },
+        parts: [
+          { id: 'hair_back',   label: '後髮 (Back Hair)',     parent: 'head_base', z_index: 10, anchor: { x: 0.500, y: 0.280 }, motion: 'sway',         amp: 0.035, freq: 1.6, phase: 0.8 },
+          { id: 'arm_r',       label: '右手臂 (Right Arm)',   parent: 'body_base', z_index: 15, anchor: { x: 0.406, y: 0.550 }, motion: 'sway',         amp: 0.045, freq: 1.8, phase: 0.0 },
+          { id: 'arm_l',       label: '左手臂 (Left Arm)',    parent: 'body_base', z_index: 15, anchor: { x: 0.594, y: 0.550 }, motion: 'sway',         amp: 0.045, freq: 1.8, phase: 3.14 },
+          { id: 'body_base',   label: '身體軀幹 (Body)',      parent: null,        z_index: 20, anchor: { x: 0.500, y: 0.720 }, motion: 'breathe',      amp: 0.014, freq: 2.2, phase: 0.0 },
+          { id: 'head_base',   label: '頭部臉型 (Head)',      parent: 'body_base', z_index: 30, anchor: { x: 0.500, y: 0.480 }, motion: 'head_track',   amp: 0.080, freq: 1.0, phase: 0.0 },
+          { id: 'eye_white_r', label: '右眼白 (Eye White R)', parent: 'head_base', z_index: 32, anchor: { x: 0.430, y: 0.373 }, motion: 'none',         amp: 0.0,   freq: 1.0, phase: 0.0 },
+          { id: 'eye_white_l', label: '左眼白 (Eye White L)', parent: 'head_base', z_index: 32, anchor: { x: 0.570, y: 0.373 }, motion: 'none',         amp: 0.0,   freq: 1.0, phase: 0.0 },
+          { id: 'iris_r',      label: '右瞳孔 (Iris R)',      parent: 'head_base', z_index: 34, anchor: { x: 0.430, y: 0.373 }, motion: 'eye_parallax', amp: 7.0,   freq: 1.0, phase: 0.0 },
+          { id: 'iris_l',      label: '左瞳孔 (Iris L)',      parent: 'head_base', z_index: 34, anchor: { x: 0.570, y: 0.373 }, motion: 'eye_parallax', amp: 7.0,   freq: 1.0, phase: 0.0 },
+          { id: 'eyelid_r',    label: '右上睫毛 (Eyelid R)',  parent: 'head_base', z_index: 36, anchor: { x: 0.430, y: 0.373 }, motion: 'blink',        amp: 1.0,   freq: 1.0, phase: 0.0 },
+          { id: 'eyelid_l',    label: '左上睫毛 (Eyelid L)',  parent: 'head_base', z_index: 36, anchor: { x: 0.570, y: 0.373 }, motion: 'blink',        amp: 1.0,   freq: 1.0, phase: 0.0 },
+          { id: 'brow_r',      label: '右眉毛 (Brow R)',      parent: 'head_base', z_index: 38, anchor: { x: 0.430, y: 0.330 }, motion: 'none',         amp: 0.0,   freq: 1.0, phase: 0.0 },
+          { id: 'brow_l',      label: '左眉毛 (Brow L)',      parent: 'head_base', z_index: 38, anchor: { x: 0.570, y: 0.330 }, motion: 'none',         amp: 0.0,   freq: 1.0, phase: 0.0 },
+          { id: 'mouth',       label: '微笑嘴巴 (Mouth)',     parent: 'head_base', z_index: 39, anchor: { x: 0.500, y: 0.440 }, motion: 'none',         amp: 0.0,   freq: 1.0, phase: 0.0 },
+          { id: 'hair_front',  label: '前瀏海呆毛 (Front Hair)', parent: 'head_base', z_index: 45, anchor: { x: 0.500, y: 0.220 }, motion: 'sway',      amp: 0.025, freq: 2.0, phase: 1.5 }
+        ]
+      };
+
+      const textures = new Map();
+      for (const [key, canvas] of Object.entries(partsCanvas)) {
+        textures.set(key, Texture.from(canvas));
+      }
+
+      return { config, textures };
+    }
+
+    // =========================================================================
+    // 4. 智慧名稱推斷器 (用於直接匯入 PSD 時自動分配軸心與父子階層)
+    // =========================================================================
+    function inferPartRigRules(rawName, index, totalCount) {
+      const id = rawName.trim().toLowerCase().replace(/\s+/g, '_');
+      const rules = [
+        { match: /hair_back|back_hair|後髮/, parent: 'head_base', z: 10, ax: 0.50, ay: 0.28, motion: 'sway', amp: 0.035, freq: 1.6 },
+        { match: /arm_r|right_arm|右手/, parent: 'body_base', z: 15, ax: 0.40, ay: 0.52, motion: 'sway', amp: 0.04, freq: 1.8 },
+        { match: /arm_l|left_arm|左手/, parent: 'body_base', z: 15, ax: 0.60, ay: 0.52, motion: 'sway', amp: 0.04, freq: 1.8 },
+        { match: /body|torso|clothes|身體|衣服/, parent: null, z: 20, ax: 0.50, ay: 0.72, motion: 'breathe', amp: 0.014, freq: 2.2 },
+        { match: /head|face|臉|頭/, parent: 'body_base', z: 30, ax: 0.50, ay: 0.48, motion: 'head_track', amp: 0.08, freq: 1.0 },
+        { match: /eye_white|sclera|眼白/, parent: 'head_base', z: 32, ax: 0.50, ay: 0.38, motion: 'none', amp: 0, freq: 1.0 },
+        { match: /iris|pupil|瞳孔|虹膜/, parent: 'head_base', z: 34, ax: 0.50, ay: 0.38, motion: 'eye_parallax', amp: 6.0, freq: 1.0 },
+        { match: /eyelid|lash|睫毛|眼皮/, parent: 'head_base', z: 36, ax: 0.50, ay: 0.38, motion: 'blink', amp: 1.0, freq: 1.0 },
+        { match: /brow|眉/, parent: 'head_base', z: 38, ax: 0.50, ay: 0.33, motion: 'none', amp: 0, freq: 1.0 },
+        { match: /mouth|lip|嘴/, parent: 'head_base', z: 39, ax: 0.50, ay: 0.44, motion: 'none', amp: 0, freq: 1.0 },
+        { match: /hair_front|bangs|前髮|瀏海/, parent: 'head_base', z: 45, ax: 0.50, ay: 0.22, motion: 'sway', amp: 0.025, freq: 2.0 }
+      ];
+
+      for (const r of rules) {
+        if (r.match.test(id)) {
+          return {
+            id,
+            label: rawName,
+            parent: r.parent,
+            z_index: r.z,
+            anchor: { x: r.ax, y: r.ay },
+            motion: r.motion,
+            amp: r.amp,
+            freq: r.freq,
+            phase: index * 0.6
+          };
+        }
+      }
+
+      // 未知圖層預設掛在 body_base 或 root，依圖層堆疊順序給予 Z-index
+      return {
+        id,
+        label: rawName,
+        parent: 'body_base',
+        z_index: 22 + index,
+        anchor: { x: 0.50, y: 0.50 },
+        motion: 'none',
+        amp: 0.02,
+        freq: 1.5,
+        phase: index * 0.5
+      };
+    }
+
+    // =========================================================================
+    // 5. 核心：PixiJS v8 全畫布對齊組裝引擎 (Full-Canvas Pivot Alignment)
+    // =========================================================================
+    function buildRigScene(config, textures) {
+      if (!state.rigRoot) return;
+
+      // 清除舊場景
+      state.rigRoot.removeChildren();
+      state.runtimeNodes.clear();
+
+      state.rigConfig = JSON.parse(JSON.stringify(config));
+      state.texturesMap = textures;
+      state.canvasWidth = config.meta?.canvas_width || 800;
+      state.canvasHeight = config.meta?.canvas_height || 900;
+
+      document.getElementById('canvasDimBadge').textContent = `${state.canvasWidth} × ${state.canvasHeight}`;
+
+      const partMap = new Map();
+      config.parts.forEach(p => partMap.set(p.id, p));
+
+      // 確保 parent 引用合法，避免無效父節點或循環依賴
+      config.parts.forEach(p => {
+        if (p.parent && (!partMap.has(p.parent) || p.parent === p.id)) {
+          p.parent = null;
+        }
+      });
+
+      // 計算每個部件的世界像素軸心 (worldPivot)
+      function getWorldPivot(part) {
+        return {
+          x: part.anchor.x * state.canvasWidth,
+          y: part.anchor.y * state.canvasHeight
+        };
+      }
+
+      // 第一階段：為每個部件建立 Container 與全畫布 Sprite
+      config.parts.forEach(part => {
+        const container = new Container();
+        container.label = part.id;
+        container.sortableChildren = true;
+        container.zIndex = part.z_index ?? 10;
+
+        const tex = textures.get(part.id) || Texture.EMPTY;
+        const sprite = new Sprite(tex);
+        sprite.anchor.set(0, 0);
+        sprite.position.set(0, 0);
+        sprite.zIndex = part.z_index ?? 10;
+        container.addChild(sprite);
+
+        const wp = getWorldPivot(part);
+        state.runtimeNodes.set(part.id, {
+          part,
+          container,
+          sprite,
+          worldPivot: wp,
+          baseLocalPos: { x: 0, y: 0 }
+        });
+      });
+
+      // 第二階段：建立父子嵌套關係並套用位置補償公式
+      // 公式：container.pivot = worldPivot
+      //       container.position = worldPivot - parentWorldPivot
+      state.runtimeNodes.forEach((node, id) => {
+        const { part, container, worldPivot } = node;
+        container.pivot.set(worldPivot.x, worldPivot.y);
+
+        if (part.parent && state.runtimeNodes.has(part.parent)) {
+          const parentNode = state.runtimeNodes.get(part.parent);
+          const lx = worldPivot.x - parentNode.worldPivot.x;
+          const ly = worldPivot.y - parentNode.worldPivot.y;
+          container.position.set(lx, ly);
+          node.baseLocalPos = { x: lx, y: ly };
+          parentNode.container.addChild(container);
+        } else {
+          container.position.set(worldPivot.x, worldPivot.y);
+          node.baseLocalPos = { x: worldPivot.x, y: worldPivot.y };
+          state.rigRoot.addChild(container);
+        }
+      });
+
+      // 自動縮放舞台以適應視窗大小
+      fitStageToViewport();
+
+      // 預設選取第一個可用部件
+      if (!state.runtimeNodes.has(state.selectedPartId) && config.parts.length > 0) {
+        state.selectedPartId = config.parts[0].id;
+      }
+
+      refreshLayerTreeUI();
+      syncInspectorUI();
+      drawDebugOverlay();
+    }
+
+    // =========================================================================
+    // 6. 畫布自適應縮放與 Resize 處理
+    // =========================================================================
+    function fitStageToViewport() {
+      if (!state.app || !state.rigRoot) return;
+      const vw = state.app.screen.width;
+      const vh = state.app.screen.height;
+      const padding = 48;
+      const scaleX = (vw - padding) / state.canvasWidth;
+      const scaleY = (vh - padding) / state.canvasHeight;
+      const scale = Math.min(scaleX, scaleY, 1.15);
+
+      state.rigRoot.scale.set(scale);
+      state.rigRoot.position.set(
+        (vw - state.canvasWidth * scale) / 2,
+        (vh - state.canvasHeight * scale) / 2
+      );
+    }
+
+    // =========================================================================
+    // 7. 視覺化關節軸心覆蓋層 (Debug Pivots & Interactive Dragging)
+    // =========================================================================
+    function drawDebugOverlay() {
+      if (!state.debugLayer) return;
+      state.debugLayer.clear();
+      if (!state.showDebug || !state.rigRoot) return;
+
+      const scale = state.rigRoot.scale.x || 1;
+
+      state.runtimeNodes.forEach((node, id) => {
+        const isSelected = id === state.selectedPartId;
+        // 取得 Container 當前在螢幕舞台上的全域位置（即關節旋轉中心）
+        const globalPos = node.container.getGlobalPosition();
+        const r = isSelected ? 8 : 5;
+
+        // 繪製外圈光暈
+        if (isSelected) {
+          state.debugLayer.circle(globalPos.x, globalPos.y, 15);
+          state.debugLayer.fill({ color: 0xf43f5e, alpha: 0.25 });
+          state.debugLayer.stroke({ width: 1.5, color: 0xf43f5e, alpha: 0.9 });
+        }
+
+        // 繪製十字準星
+        state.debugLayer.moveTo(globalPos.x - r - 3, globalPos.y);
+        state.debugLayer.lineTo(globalPos.x + r + 3, globalPos.y);
+        state.debugLayer.moveTo(globalPos.x, globalPos.y - r - 3);
+        state.debugLayer.lineTo(globalPos.x, globalPos.y + r + 3);
+        state.debugLayer.stroke({
+          width: isSelected ? 2 : 1.2,
+          color: isSelected ? 0xffffff : 0xf43f5e,
+          alpha: isSelected ? 1 : 0.75
+        });
+
+        // 繪製中心圓點
+        state.debugLayer.circle(globalPos.x, globalPos.y, isSelected ? 4.5 : 3);
+        state.debugLayer.fill({ color: isSelected ? 0xf43f5e : 0xfb7185 });
+      });
+    }
+
+    // 更新單一部件的 Anchor（拖曳紅點或拉動滑桿時呼叫）
+    function updatePartAnchor(partId, newAnchorX, newAnchorY) {
+      const node = state.runtimeNodes.get(partId);
+      if (!node) return;
+
+      const ax = Math.max(0, Math.min(1, Number(newAnchorX.toFixed(4))));
+      const ay = Math.max(0, Math.min(1, Number(newAnchorY.toFixed(4))));
+      node.part.anchor.x = ax;
+      node.part.anchor.y = ay;
+
+      // 重新建立或更新補償座標
+      rebuildPivotTransformOnly();
+      if (partId === state.selectedPartId) {
+        syncInspectorUI();
+      }
+    }
+
+    function rebuildPivotTransformOnly() {
+      state.runtimeNodes.forEach(node => {
+        node.worldPivot = {
+          x: node.part.anchor.x * state.canvasWidth,
+          y: node.part.anchor.y * state.canvasHeight
+        };
+      });
+
+      state.runtimeNodes.forEach(node => {
+        const { part, container, worldPivot } = node;
+        container.pivot.set(worldPivot.x, worldPivot.y);
+        if (part.parent && state.runtimeNodes.has(part.parent)) {
+          const parentNode = state.runtimeNodes.get(part.parent);
+          const lx = worldPivot.x - parentNode.worldPivot.x;
+          const ly = worldPivot.y - parentNode.worldPivot.y;
+          container.position.set(lx, ly);
+          node.baseLocalPos = { x: lx, y: ly };
+        } else {
+          container.position.set(worldPivot.x, worldPivot.y);
+          node.baseLocalPos = { x: worldPivot.x, y: worldPivot.y };
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. PixiJS v8 Ticker 物理與微動態主迴圈
+    // =========================================================================
+    function updateAnimationLoop(ticker) {
+      const dt = ticker.deltaMS / 1000;
+
+      // 平滑追蹤滑鼠座標
+      state.smoothMouse.x += (state.mouseNorm.x - state.smoothMouse.x) * Math.min(1, dt * 8);
+      state.smoothMouse.y += (state.mouseNorm.y - state.smoothMouse.y) * Math.min(1, dt * 8);
+
+      if (state.isPlaying) {
+        state.time += dt;
+
+        // 自動隨機眨眼狀態機 (每 3 ~ 5 秒觸發一次)
+        if (!state.blinkState.isBlinking) {
+          state.blinkState.timer -= dt;
+          if (state.blinkState.timer <= 0) {
+            state.blinkState.isBlinking = true;
+            state.blinkState.progress = 0;
+          }
+        } else {
+          state.blinkState.progress += dt / 0.16; // 160ms 完成一次眨眼
+          if (state.blinkState.progress >= 1) {
+            state.blinkState.isBlinking = false;
+            state.blinkState.progress = 0;
+            state.blinkState.timer = 2.8 + Math.random() * 2.4;
+          }
+        }
+      }
+
+      const t = state.time;
+      const mx = state.smoothMouse.x * state.params.trackMult;
+      const my = state.smoothMouse.y * state.params.trackMult;
+
+      // 計算眨眼閉合度 (0 = 全開, 1 = 全閉)
+      const blinkAmount = state.blinkState.isBlinking
+        ? Math.sin(state.blinkState.progress * Math.PI)
+        : 0;
+
+      state.runtimeNodes.forEach(node => {
+        const { part, container, baseLocalPos } = node;
+        const freq = part.freq ?? 1.5;
+        const phase = part.phase ?? 0;
+        const amp = part.amp ?? 0.02;
+
+        // 預設歸位
+        let rot = 0;
+        let offsetX = 0;
+        let offsetY = 0;
+        let scaleX = 1;
+        let scaleY = 1;
+
+        switch (part.motion) {
+          case 'breathe': {
+            const bMult = state.params.breatheMult;
+            const wave = Math.sin(t * freq + phase);
+            scaleY = 1 + wave * amp * bMult;
+            scaleX = 1 - wave * (amp * 0.45) * bMult;
+            offsetY = -wave * 3.5 * bMult;
+            break;
+          }
+          case 'sway': {
+            const sMult = state.params.swayMult;
+            rot = Math.sin(t * freq + phase) * amp * sMult;
+            break;
+          }
+          case 'head_track': {
+            const idleTilt = Math.sin(t * 1.1) * 0.015 * state.params.swayMult;
+            rot = mx * amp + idleTilt;
+            offsetX = mx * 6;
+            offsetY = my * 5;
+            break;
+          }
+          case 'eye_parallax': {
+            offsetX = mx * amp;
+            offsetY = my * (amp * 0.75);
+            scaleY = 1 - blinkAmount * 0.85;
+            break;
+          }
+          case 'blink': {
+            // 眨眼時眼皮向下壓並微幅加粗
+            offsetY = blinkAmount * 14;
+            scaleY = 1 + blinkAmount * 0.4;
+            break;
+          }
+          default: {
+            // 若為眼白部件也配合眨眼微幅縱向壓縮
+            if (part.id.includes('eye_white')) {
+              scaleY = 1 - blinkAmount * 0.88;
+            }
+            break;
+          }
+        }
+
+        container.rotation = rot;
+        container.position.set(baseLocalPos.x + offsetX, baseLocalPos.y + offsetY);
+        container.scale.set(scaleX, scaleY);
+      });
+
+      drawDebugOverlay();
+    }
+
+    // =========================================================================
+    // 9. 瀏覽器端 PSD 解析引擎 (ag-psd Zero-Server Client-Side Parsing)
+    // =========================================================================
+    async function handlePsdFile(file) {
+      showToast(`正在解析 PSD：${file.name}...`, 'info');
+      try {
+        const buffer = await file.arrayBuffer();
+        const psd = readPsd(buffer, { skipCompositeImageData: true });
+        const W = psd.width;
+        const H = psd.height;
+
+        const flatLayers = [];
+        function traverseLayers(children) {
+          if (!children) return;
+          for (const layer of children) {
+            if (layer.hidden) continue;
+            if (layer.children && layer.children.length > 0) {
+              traverseLayers(layer.children);
+            } else if (layer.canvas) {
+              flatLayers.push(layer);
+            }
+          }
+        }
+        traverseLayers(psd.children);
+
+        if (flatLayers.length === 0) {
+          showToast('PSD 中找不到可見的像素圖層！', 'error');
+          return;
+        }
+
+        const textures = new Map();
+        const parts = [];
+        const usedIds = new Set();
+
+        flatLayers.forEach((layer, idx) => {
+          const rule = inferPartRigRules(layer.name || `layer_${idx}`, idx, flatLayers.length);
+          let uniqueId = rule.id;
+          let counter = 2;
+          while (usedIds.has(uniqueId)) {
+            uniqueId = `${rule.id}_${counter++}`;
+          }
+          usedIds.add(uniqueId);
+          rule.id = uniqueId;
+          rule.z_index = 10 + idx * 2; // 保留 PSD 原始由下至上的圖層順序
+
+          // 繪製到同畫布尺寸 (W x H) 的透明 Offscreen Canvas，精準還原 layer.left / layer.top
+          const fullCanvas = document.createElement('canvas');
+          fullCanvas.width = W;
+          fullCanvas.height = H;
+          const ctx = fullCanvas.getContext('2d');
+          ctx.globalAlpha = layer.opacity != null ? layer.opacity : 1;
+          ctx.drawImage(layer.canvas, layer.left || 0, layer.top || 0);
+
+          textures.set(uniqueId, Texture.from(fullCanvas));
+          parts.push(rule);
+        });
+
+        const config = {
+          meta: {
+            character_name: file.name.replace(/\.psd$/i, ''),
+            canvas_width: W,
+            canvas_height: H,
+            source: 'Client-Side ag-psd Parser'
+          },
+          parts
+        };
+
+        buildRigScene(config, textures);
+        document.getElementById('statusText').textContent = `已匯入 PSD「${file.name}」（共 ${parts.length} 個透明圖層）`;
+        showToast(`成功載入 PSD，共解析 ${parts.length} 個圖層！`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`PSD 解析失敗：${err.message}`, 'error');
+      }
+    }
+
+    // =========================================================================
+    // 10. 批量 PNG + rig_config.json 匯入處理
+    // =========================================================================
+    async function handlePngAndJsonFiles(files) {
+      const jsonFile = files.find(f => f.name.toLowerCase().endsWith('.json'));
+      const pngFiles = files.filter(f => f.name.toLowerCase().endsWith('.png'));
+
+      if (pngFiles.length === 0 && !jsonFile) {
+        showToast('請上傳 .psd 檔，或透明 .png 與 rig_config.json', 'warn');
+        return;
+      }
+
+      try {
+        let config = state.rigConfig ? JSON.parse(JSON.stringify(state.rigConfig)) : null;
+
+        if (jsonFile) {
+          const text = await jsonFile.text();
+          config = JSON.parse(text);
+          if (!config.parts || !Array.isArray(config.parts)) {
+            throw new Error('JSON 缺少 parts 陣列格式');
+          }
+        }
+
+        const loadedTextures = new Map(jsonFile ? [] : state.texturesMap);
+        let detectedW = config?.meta?.canvas_width || 800;
+        let detectedH = config?.meta?.canvas_height || 900;
+
+        for (const f of pngFiles) {
+          const url = URL.createObjectURL(f);
+          const img = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = reject;
+            image.src = url;
+          });
+          detectedW = img.naturalWidth;
+          detectedH = img.naturalHeight;
+          const baseName = f.name.replace(/\.png$/i, '').trim().toLowerCase().replace(/\s+/g, '_');
+          loadedTextures.set(baseName, Texture.from(img));
+          URL.revokeObjectURL(url);
+        }
+
+        // 若使用者只丟了多張 PNG 沒有附帶 JSON，自動推斷生成骨架
+        if (!config) {
+          const parts = [];
+          let idx = 0;
+          loadedTextures.forEach((_, id) => {
+            parts.push(inferPartRigRules(id, idx++, loadedTextures.size));
+          });
+          config = {
+            meta: {
+              character_name: 'Custom_PNG_Character',
+              canvas_width: detectedW,
+              canvas_height: detectedH
+            },
+            parts
+          };
+        } else {
+          config.meta = config.meta || {};
+          config.meta.canvas_width = detectedW;
+          config.meta.canvas_height = detectedH;
+        }
+
+        buildRigScene(config, loadedTextures);
+        document.getElementById('statusText').textContent = `已組裝角色「${config.meta.character_name}」（${config.parts.length} 個部件）`;
+        showToast('角色素材與綁定設定已成功套用！', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`檔案載入失敗：${err.message}`, 'error');
+      }
+    }
+
+    // =========================================================================
+    // 11. 左側圖層樹與右側屬性面板同步 UI
+    // =========================================================================
+    function refreshLayerTreeUI() {
+      const container = document.getElementById('layerTreeContainer');
+      container.innerHTML = '';
+      if (!state.rigConfig) return;
+
+      const parts = state.rigConfig.parts;
+      document.getElementById('partCountBadge').textContent = `${parts.length} 部件`;
+
+      // 建立階層樹渲染 (根節點優先，縮排顯示子節點)
+      const childrenMap = new Map();
+      childrenMap.set(null, []);
+      parts.forEach(p => {
+        const pid = p.parent && state.runtimeNodes.has(p.parent) ? p.parent : null;
+        if (!childrenMap.has(pid)) childrenMap.set(pid, []);
+        childrenMap.get(pid).push(p);
+      });
+
+      function renderBranch(parentId, depth) {
+        const list = childrenMap.get(parentId) || [];
+        list.sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0));
+
+        for (const part of list) {
+          const isSelected = part.id === state.selectedPartId;
+          const row = document.createElement('div');
+          row.className = `flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer transition ${
+            isSelected
+              ? 'bg-indigo-600/30 border border-indigo-500/60 text-white'
+              : 'hover:bg-studio-card text-slate-300 border border-transparent'
+          }`;
+          row.style.paddingLeft = `${8 + depth * 14}px`;
+
+          const motionBadges = {
+            breathe: '呼吸',
+            sway: '搖曳',
+            head_track: '追蹤',
+            eye_parallax: '視差',
+            blink: '眨眼',
+            none: ''
+          };
+
+          row.innerHTML = `
+            <div class="flex items-center gap-1.5 truncate">
+              <span class="text-slate-500 font-mono text-[10px]">${depth > 0 ? '└' : '●'}</span>
+              <span class="truncate font-medium">${part.label || part.id}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${motionBadges[part.motion] ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono">${motionBadges[part.motion]}</span>` : ''}
+              <span class="text-[10px] font-mono text-slate-500">z:${part.z_index}</span>
+            </div>
+          `;
+
+          row.addEventListener('click', () => {
+            state.selectedPartId = part.id;
+            refreshLayerTreeUI();
+            syncInspectorUI();
+            drawDebugOverlay();
+          });
+
+          container.appendChild(row);
+          renderBranch(part.id, depth + 1);
+        }
+      }
+
+      renderBranch(null, 0);
+    }
+
+    function syncInspectorUI() {
+      const node = state.runtimeNodes.get(state.selectedPartId);
+      if (!node) return;
+      const { part } = node;
+
+      document.getElementById('selectedPartTag').textContent = part.id;
+      document.getElementById('inputAnchorX').value = part.anchor.x;
+      document.getElementById('inputAnchorY').value = part.anchor.y;
+      document.getElementById('valAnchorX').textContent = part.anchor.x.toFixed(3);
+      document.getElementById('valAnchorY').textContent = part.anchor.y.toFixed(3);
+      document.getElementById('inputPartZ').value = part.z_index ?? 10;
+      document.getElementById('selectPartMotion').value = part.motion || 'none';
+
+      // 重建父節點下拉選單（排除自己）
+      const parentSelect = document.getElementById('selectPartParent');
+      parentSelect.innerHTML = `<option value="null">root (根節點)</option>`;
+      state.rigConfig.parts.forEach(p => {
+        if (p.id !== part.id) {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.id}`;
+          parentSelect.appendChild(opt);
+        }
+      });
+      parentSelect.value = part.parent || 'null';
+    }
+
+    // =========================================================================
+    // 12. 匯出 rig_config.json (下載 & 複製到剪貼簿)
+    // =========================================================================
+    function getCleanRigJsonString() {
+      if (!state.rigConfig) return '{}';
+      const clean = {
+        meta: {
+          ...state.rigConfig.meta,
+          exported_at: new Date().toISOString()
+        },
+        parts: state.rigConfig.parts.map(p => ({
+          id: p.id,
+          parent: p.parent || null,
+          z_index: Number(p.z_index),
+          anchor: {
+            x: Number(p.anchor.x.toFixed(4)),
+            y: Number(p.anchor.y.toFixed(4))
+          },
+          motion: p.motion || 'none',
+          amp: p.amp ?? 0.02,
+          freq: p.freq ?? 1.5,
+          phase: p.phase ?? 0
+        }))
+      };
+      return JSON.stringify(clean, null, 2);
+    }
+
+    // =========================================================================
+    // 13. 初始化 PixiJS v8 與事件綁定
+    // =========================================================================
+    async function initSandbox() {
+      const containerEl = document.getElementById('pixiContainer');
+      const app = new Application();
+      await app.init({
+        resizeTo: containerEl,
+        backgroundAlpha: 0,
+        antialias: true,
+        resolution: Math.min(window.devicePixelRatio || 1, 2),
+        autoDensity: true
+      });
+
+      containerEl.appendChild(app.canvas);
+      state.app = app;
+
+      // 建立主舞台與除錯關節圖層
+      state.rigRoot = new Container();
+      state.rigRoot.sortableChildren = true;
+      app.stage.addChild(state.rigRoot);
+
+      state.debugLayer = new Graphics();
+      app.stage.addChild(state.debugLayer);
+
+      // 載入內建程式化範例角色
+      const demo = generateProceduralDemoCharacter();
+      buildRigScene(demo.config, demo.textures);
+
+      // 啟動 PixiJS v8 主動畫迴圈
+      app.ticker.add(updateAnimationLoop);
+
+      // 視窗縮放自適應
+      window.addEventListener('resize', () => {
+        fitStageToViewport();
+        drawDebugOverlay();
+      });
+
+      // 滑鼠移動：視線追蹤 + 拖曳關節軸心紅點
+      const canvas = app.canvas;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!state.showDebug) return;
+        const rect = canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+
+        // 尋找距離滑鼠最近的關節紅點 (半徑 18px 內)
+        let closestId = null;
+        let minDist = 18;
+        state.runtimeNodes.forEach((node, id) => {
+          const gp = node.container.getGlobalPosition();
+          const dist = Math.hypot(gp.x - px, gp.y - py);
+          if (dist < minDist) {
+            minDist = dist;
+            closestId = id;
+          }
+        });
+
+        if (closestId) {
+          state.draggingPivotPartId = closestId;
+          state.selectedPartId = closestId;
+          refreshLayerTreeUI();
+          syncInspectorUI();
+          drawDebugOverlay();
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+
+        // 更新正規化滑鼠位置 (-1 ~ 1) 供視線追蹤使用
+        state.mouseNorm.x = Math.max(-1, Math.min(1, (px / rect.width) * 2 - 1));
+        state.mouseNorm.y = Math.max(-1, Math.min(1, (py / rect.height) * 2 - 1));
+
+        // 若正在拖曳關節紅點，將畫布螢幕座標反推為全畫布正規化 anchor (0 ~ 1)
+        if (state.draggingPivotPartId && state.rigRoot) {
+          const scale = state.rigRoot.scale.x || 1;
+          const charX = (px - state.rigRoot.position.x) / scale;
+          const charY = (py - state.rigRoot.position.y) / scale;
+          updatePartAnchor(
+            state.draggingPivotPartId,
+            charX / state.canvasWidth,
+            charY / state.canvasHeight
+          );
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (state.draggingPivotPartId) {
+          showToast(`已更新「${state.draggingPivotPartId}」關節軸心`, 'info');
+          state.draggingPivotPartId = null;
+        }
+      });
+
+      // 綁定 UI 控制項
+      document.getElementById('btnLoadDemo').addEventListener('click', () => {
+        const d = generateProceduralDemoCharacter();
+        buildRigScene(d.config, d.textures);
+        document.getElementById('statusText').textContent = '已重新載入內建程式化範例角色';
+        showToast('已載入內建範例角色！', 'success');
+      });
+
+      // 檔案選取與拖拉匯入
+      const fileInput = document.getElementById('fileInput');
+      fileInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        const psd = files.find(f => f.name.toLowerCase().endsWith('.psd'));
+        if (psd) {
+          await handlePsdFile(psd);
+        } else {
+          await handlePngAndJsonFiles(files);
+        }
+        fileInput.value = '';
+      });
+
+      const dropZone = document.getElementById('stageDropZone');
+      const dropOverlay = document.getElementById('dropOverlay');
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropOverlay.classList.remove('hidden');
+      });
+      dropZone.addEventListener('dragleave', (e) => {
+        if (!dropZone.contains(e.relatedTarget)) {
+          dropOverlay.classList.add('hidden');
+        }
+      });
+      dropZone.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        dropOverlay.classList.add('hidden');
+        const files = Array.from(e.dataTransfer?.files || []);
+        if (files.length === 0) return;
+        const psd = files.find(f => f.name.toLowerCase().endsWith('.psd'));
+        if (psd) {
+          await handlePsdFile(psd);
+        } else {
+          await handlePngAndJsonFiles(files);
+        }
+      });
+
+      // 除錯軸心開關 (按鈕與快捷鍵 D)
+      const toggleDebug = () => {
+        state.showDebug = !state.showDebug;
+        const btn = document.getElementById('btnToggleDebug');
+        if (state.showDebug) {
+          btn.className = 'px-2.5 py-1.5 text-xs font-medium rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 transition flex items-center gap-1.5';
+        } else {
+          btn.className = 'px-2.5 py-1.5 text-xs font-medium rounded-lg bg-studio-card text-slate-400 border border-studio-border hover:bg-slate-700 transition flex items-center gap-1.5';
+        }
+        drawDebugOverlay();
+      };
+      document.getElementById('btnToggleDebug').addEventListener('click', toggleDebug);
+      window.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() === 'd' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+          toggleDebug();
+        }
+      });
+
+      // 播放/暫停、眨眼、重置
+      document.getElementById('btnPlayPause').addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        document.getElementById('playPauseIcon').textContent = state.isPlaying ? '⏸' : '▶️';
+        document.getElementById('playPauseLabel').textContent = state.isPlaying ? '暫停動畫' : '繼續播放';
+      });
+
+      document.getElementById('btnTriggerBlink').addEventListener('click', () => {
+        state.blinkState.isBlinking = true;
+        state.blinkState.progress = 0;
+      });
+
+      document.getElementById('btnResetPose').addEventListener('click', () => {
+        state.time = 0;
+        state.mouseNorm = { x: 0, y: 0 };
+        state.smoothMouse = { x: 0, y: 0 };
+        state.runtimeNodes.forEach(node => {
+          node.container.rotation = 0;
+          node.container.scale.set(1, 1);
+          node.container.position.set(node.baseLocalPos.x, node.baseLocalPos.y);
+        });
+        showToast('已重置所有關節至初始姿勢', 'info');
+      });
+
+      // 右側 Inspector 屬性聯動
+      document.getElementById('inputAnchorX').addEventListener('input', (e) => {
+        const node = state.runtimeNodes.get(state.selectedPartId);
+        if (node) updatePartAnchor(state.selectedPartId, parseFloat(e.target.value), node.part.anchor.y);
+      });
+      document.getElementById('inputAnchorY').addEventListener('input', (e) => {
+        const node = state.runtimeNodes.get(state.selectedPartId);
+        if (node) updatePartAnchor(state.selectedPartId, node.part.anchor.x, parseFloat(e.target.value));
+      });
+      document.getElementById('selectPartParent').addEventListener('change', (e) => {
+        const node = state.runtimeNodes.get(state.selectedPartId);
+        if (!node) return;
+        node.part.parent = e.target.value === 'null' ? null : e.target.value;
+        buildRigScene(state.rigConfig, state.texturesMap);
+      });
+      document.getElementById('inputPartZ').addEventListener('change', (e) => {
+        const node = state.runtimeNodes.get(state.selectedPartId);
+        if (!node) return;
+        const z = parseInt(e.target.value, 10) || 0;
+        node.part.z_index = z;
+        node.container.zIndex = z;
+        node.sprite.zIndex = z;
+        refreshLayerTreeUI();
+      });
+      document.getElementById('selectPartMotion').addEventListener('change', (e) => {
+        const node = state.runtimeNodes.get(state.selectedPartId);
+        if (!node) return;
+        node.part.motion = e.target.value;
+        if (node.part.motion === 'eye_parallax' && node.part.amp < 1) {
+          node.part.amp = 7.0;
+        }
+        refreshLayerTreeUI();
+      });
+
+      // 全域動態滑桿
+      document.getElementById('sliderBreathe').addEventListener('input', (e) => {
+        state.params.breatheMult = parseFloat(e.target.value);
+        document.getElementById('valBreathe').textContent = `${state.params.breatheMult.toFixed(1)}x`;
+      });
+      document.getElementById('sliderSway').addEventListener('input', (e) => {
+        state.params.swayMult = parseFloat(e.target.value);
+        document.getElementById('valSway').textContent = `${state.params.swayMult.toFixed(1)}x`;
+      });
+      document.getElementById('sliderTrack').addEventListener('input', (e) => {
+        state.params.trackMult = parseFloat(e.target.value);
+        document.getElementById('valTrack').textContent = `${state.params.trackMult.toFixed(1)}x`;
+      });
+
+      // 複製與下載 rig_config.json
+      document.getElementById('btnCopyJson').addEventListener('click', () => {
+        const jsonStr = getCleanRigJsonString();
+        const ta = document.createElement('textarea');
+        ta.value = jsonStr;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('已將 rig_config.json 複製到剪貼簿！', 'success');
+      });
+
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        const jsonStr = getCleanRigJsonString();
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'rig_config.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('已下載 rig_config.json 設定檔！', 'success');
+      });
+
+      // 說明彈窗控制
+      const helpModal = document.getElementById('helpModal');
+      document.getElementById('btnHelp').addEventListener('click', () => helpModal.classList.remove('hidden'));
+      document.getElementById('btnCloseHelp').addEventListener('click', () => helpModal.classList.add('hidden'));
+      document.getElementById('btnCloseHelpBottom').addEventListener('click', () => helpModal.classList.add('hidden'));
+    }
+
+    window.addEventListener('load', initSandbox);
+  </script>
+</body>
+</html>
